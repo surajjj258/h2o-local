@@ -1,0 +1,17 @@
+{
+  "name": "h2o-local-tools",
+  "private": true,
+  "description": "Dev-only tools for H2O.local (not part of the deployed app).",
+  "type": "module",
+  "scripts": {
+    "dev": "node devserver.mjs",
+    "smoke": "node smoke.mjs",
+    "icons": "node make-icons.mjs",
+    "db": "node db.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.2.17",
+    "pg": "8.13.1",
+    "puppeteer-core": "23.11.1"
+  }
+}

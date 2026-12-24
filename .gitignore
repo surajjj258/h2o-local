@@ -5,6 +5,10 @@
 .env.*
 secrets/
 
+# Dev tools output
+node_modules/
+tools/.screens/
+
 # OS / editor junk
 .DS_Store
 Thumbs.db
