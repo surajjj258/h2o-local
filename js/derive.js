@@ -60,13 +60,15 @@ export function usageStats(rows, now = new Date()) {
 export function fillStats(fills, now = new Date()) {
   const monday = weekStart(dayKey(now));
   const week = fills.filter((f) => dayKey(new Date(f.start_at)) >= monday);
-  const done = fills.filter((f) => !f.in_progress && f.duration_s > 0);
+  // Fills that span a sensor outage have unknown timing: count them, but keep
+  // them out of pump time and the average rate.
+  const done = fills.filter((f) => !f.in_progress && !f.data_gap && f.duration_s > 0);
   const rate = done.length
     ? done.reduce((s, f) => s + litres(f.rise_pct), 0) / (done.reduce((s, f) => s + f.duration_s, 0) / 60)
     : null;
   return {
     weekCount: week.length,
-    weekPumpS: week.reduce((s, f) => s + f.duration_s, 0),
+    weekPumpS: week.filter((f) => !f.data_gap).reduce((s, f) => s + f.duration_s, 0),
     weekAddedL: week.reduce((s, f) => s + litres(f.rise_pct), 0),
     avgRate: rate,
   };

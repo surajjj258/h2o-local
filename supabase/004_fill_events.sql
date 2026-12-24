@@ -17,6 +17,10 @@
 --      local minimum); its end is its highest point, where the rise stopped.
 --   5. Islands that rose less than p_min_rise % are noise and are dropped.
 -- in_progress = the newest reading is still part of a rise and is recent.
+-- data_gap    = part of the rise happened while the sensor was offline (a gap of
+--               more than p_gap_min between readings). The fill is real but its
+--               start time, duration and rate are unknown; the app says so and
+--               leaves it out of pump-time totals.
 -- Litres and L/min are derived in the app from rise_pct and duration_s.
 
 drop function if exists public.fill_events(int, int, int);
@@ -33,7 +37,8 @@ returns table (
   end_pct     int,
   rise_pct    int,
   duration_s  int,
-  in_progress boolean
+  in_progress boolean,
+  data_gap    boolean   -- the rise spans a sensor outage: real start time unknown
 )
 language sql
 stable
@@ -62,8 +67,11 @@ as $$
     from src
   ),
   steps as (
-    select t, p, (p > lag(p) over (order by t)) as is_rise
-    from smooth
+    select s.t, s.p,
+           (s.p > lag(s.p) over o) as is_rise,
+           (s.p > lag(s.p) over o and s.t - lag(s.t) over o > pa.gap) as gap_rise
+    from smooth s, params pa
+    window o as (order by s.t)
   ),
   marked as (
     -- time of the previous rise step, for every row
@@ -74,7 +82,7 @@ as $$
   ),
   numbered as (
     -- a rise step far from the previous one opens a new island
-    select m.t, m.p,
+    select m.t, m.p, m.gap_rise,
            sum(case when m.is_rise and (m.prev_rise_t is null or m.t - m.prev_rise_t > pa.gap)
                     then 1 else 0 end) over (order by m.t) as island
     from marked m, params pa
@@ -82,7 +90,7 @@ as $$
   members as (
     -- a row belongs to the island of the row after it, so the reading just
     -- before the first rise (the starting low point) is part of the island
-    select t, p, coalesce(lead(island) over (order by t), island) as island
+    select t, p, gap_rise, coalesce(lead(island) over (order by t), island) as island
     from numbered
   ),
   topped as (
@@ -104,7 +112,8 @@ as $$
       max(case when p <= low_p + 1 then t end) as start_at,
       min(p)                                   as start_pct,
       max(p)                                   as end_pct,
-      min(top_t)                               as end_at
+      min(top_t)                               as end_at,
+      coalesce(bool_or(gap_rise), false)       as data_gap
     from rising
     group by island
   ),
@@ -118,7 +127,8 @@ as $$
     f.end_pct,
     f.end_pct - f.start_pct as rise_pct,
     extract(epoch from (f.end_at - f.start_at))::int as duration_s,
-    (f.end_at = n.t and n.t > now() - pa.gap) as in_progress
+    (f.end_at = n.t and n.t > now() - pa.gap) as in_progress,
+    f.data_gap
   from fills f, newest n, params pa
   where f.end_pct - f.start_pct >= pa.min_rise
     and f.start_at >= now() - make_interval(days => pa.days)

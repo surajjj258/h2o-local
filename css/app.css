@@ -313,6 +313,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
 .fill-ic svg { width: 20px; height: 20px; }
 .fill.live .fill-ic { background: var(--series-1); color: #fff; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px var(--series-1-tint); } }
+.fill.gap .fill-ic { background: var(--surface-2); color: var(--text-2); }
 .fill-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 15.5px; }
 .fill-l { color: var(--series-1-strong); }
 .fill-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-2); font-size: 13px; margin-top: 2px; align-items: center; }

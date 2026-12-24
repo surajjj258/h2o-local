@@ -50,19 +50,22 @@ export function createFillsView(root) {
         lastDay = k;
       }
       const L = litres(f.rise_pct);
-      const rate = f.duration_s > 0 ? (L / f.duration_s) * 60 : null;
+      const rate = f.duration_s > 0 && !f.data_gap ? (L / f.duration_s) * 60 : null;
+      const when = f.data_gap
+        ? `Between ${esc(time(start))} and ${esc(time(end))}`
+        : `${esc(time(start))}${f.in_progress ? '' : ` – ${esc(time(end))}`}`;
       html += `
-        <article class="fill${f.in_progress ? ' live' : ''}">
-          <div class="fill-ic">${icons.fills}</div>
+        <article class="fill${f.in_progress ? ' live' : ''}${f.data_gap ? ' gap' : ''}">
+          <div class="fill-ic">${f.data_gap ? icons.offline : icons.fills}</div>
           <div class="fill-main">
             <div class="fill-top">
-              <span class="fill-time">${esc(time(start))}${f.in_progress ? '' : ` – ${esc(time(end))}`}</span>
+              <span class="fill-time">${when}</span>
               <span class="fill-l">+${num(L)} L</span>
             </div>
             <div class="fill-meta">
               ${f.in_progress ? '<span class="pill live-pill">Filling now</span>' : ''}
               <span>${f.start_pct}% → ${f.end_pct}%</span>
-              <span>${esc(duration(f.duration_s))}</span>
+              ${f.data_gap ? '<span>sensor was offline, exact time unknown</span>' : `<span>${esc(duration(f.duration_s))}</span>`}
               ${rate ? `<span>${Math.round(rate)} L/min</span>` : ''}
             </div>
             <div class="fill-bar" aria-hidden="true"><i style="left:${f.start_pct}%;width:${Math.max(1, f.end_pct - f.start_pct)}%"></i></div>

@@ -126,6 +126,7 @@ export function synthReadings({ days = 32, endAgoMin = 0, end = 'normal', seed =
     t += STEP;
   }
   if (curFill) truth.fills.push({ ...curFill, end: null, endPct: level });
+  truth.outage = [gapFrom, gapTo];
   out.truth = truth;
   return out;
 }

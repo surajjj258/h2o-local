@@ -24,7 +24,8 @@ await db.exec(`create role anon nologin; create role authenticated nologin;
 for (const pass of [1, 2]) for (const f of files) await db.exec(readFileSync(join(SQL_DIR, f), 'utf8'));
 check(true, `applied ${files.join(', ')} twice (re-runnable)`);
 
-const rows = synthReadings({ days: 32, seed: 7 });
+const SEED = Number(process.env.SEED || 7);
+const rows = synthReadings({ days: 32, seed: SEED });
 const truth = rows.truth;
 await db.query(`insert into public.readings (created_at, percent, distance_cm, rssi, uptime_s)
   select * from unnest($1::timestamptz[], $2::smallint[], $3::real[], $4::smallint[], $5::bigint[])`,
@@ -60,11 +61,25 @@ const realFills = truth.fills.filter((f) => f.start >= cutoff && f.endPct - f.st
 console.log(`      fills detected ${fills.length}, true ${realFills.length} (${fillMs.toFixed(0)} ms)`);
 let matched = 0, startErr = 0, riseErr = 0;
 for (const rf of realFills) {
-  const m = fills.find((f) => Math.abs(f.start_at.getTime() - rf.start) < 5 * 60e3);
+  const [o0, o1] = truth.outage;
+  const inOutage = rf.start < o1 + 60e3 && (rf.end ?? Infinity) > o0 - 60e3;
+  const m = inOutage
+    ? fills.find((f) => f.data_gap && f.start_at.getTime() <= rf.start + 60e3 && f.end_at.getTime() >= o1)
+    : fills.find((f) => Math.abs(f.start_at.getTime() - rf.start) < 5 * 60e3 && !f.data_gap);
+  if (m && inOutage) { matched++; console.log('      fill during sensor outage detected and flagged data_gap'); continue; }
   if (!m) {
     const near = fills.reduce((a, f) => (Math.abs(f.start_at - rf.start) < Math.abs(a.start_at - rf.start) ? f : a));
     console.log(`      unmatched true fill ${new Date(rf.start).toISOString()} ${rf.startPct.toFixed(1)}->${rf.endPct.toFixed(1)}; ` +
-      `nearest detected ${near.start_at.toISOString()} ${near.start_pct}->${near.end_pct}`);
+      `nearest detected ${near.start_at.toISOString()} ${near.start_pct}->${near.end_pct} (end ${near.end_at.toISOString()})`);
+    if (process.env.DUMP) {
+      const from = new Date(Math.min(near.start_at.getTime(), rf.start) - 20 * 60e3);
+      const to = new Date(Math.max(near.end_at.getTime(), rf.end ?? rf.start) + 10 * 60e3);
+      const raw = rows.filter((x) => new Date(x.created_at) >= from && new Date(x.created_at) <= to);
+      let prev = null;
+      console.log('      raw readings (only changes):\n      ' + raw.filter((x) => { const ch = x.percent !== prev; prev = x.percent; return ch; })
+        .map((x) => `${x.created_at.slice(11, 16)} ${x.percent}`).join('  '));
+      console.log(`      true fills nearby: ${truth.fills.filter((f) => Math.abs(f.start - rf.start) < 6 * 3600e3).map((f) => new Date(f.start).toISOString().slice(11, 16) + ' ' + f.startPct.toFixed(0) + '->' + f.endPct.toFixed(0)).join(', ')}`);
+    }
     continue;
   }
   matched++;
@@ -75,7 +90,11 @@ check(matched === realFills.length, `every true fill detected (${matched}/${real
 check(fills.length === realFills.length, 'no false fills');
 console.log(`      worst start-time error ${startErr.toFixed(0)} s, worst rise error ${riseErr.toFixed(1)} %`);
 check(riseErr <= 4, 'fill rise within 4 % of truth');
-check(fills.every((f) => !f.in_progress), 'no fill marked in progress in the normal scenario');
+const running = truth.fills.some((f) => f.end === null);
+check(fills.some((f) => f.in_progress) === running, `in_progress matches truth (pump running at end of data: ${running})`);
+const gapFlagged = fills.filter((f) => f.data_gap).length;
+const gapTrue = realFills.filter((rf) => rf.start < truth.outage[1] + 60e3 && (rf.end ?? Infinity) > truth.outage[0] - 60e3).length;
+check(gapFlagged === gapTrue, `data_gap flagged only for fills during the outage (${gapFlagged}/${gapTrue})`);
 
 // --- level_series
 const s24 = (await db.query(`select * from public.level_series(24)`)).rows;
