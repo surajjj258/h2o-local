@@ -71,3 +71,6 @@ comment on function public.live_status(int, int) is
   'H2O.local: newest tank reading plus filling-now flag.';
 
 grant execute on function public.live_status(int, int) to anon, authenticated;
+
+-- Make the Data API see the change right away.
+notify pgrst, 'reload schema';

@@ -1,0 +1,74 @@
+-- 910_retention_optional.sql
+-- OPTIONAL, NOT ENABLED. Everything below is commented out on purpose.
+--
+-- Do you need this? Probably not for years.
+--   The sensor uploads ~1,440 rows a day (one a minute) plus a few hundred
+--   extra during fills, so roughly 1,700 rows/day = ~620,000 rows/year.
+--   A readings row with its indexes takes about 100-120 bytes on disk, so
+--   that is roughly 70 MB a year. The free plan allows 500 MB, so raw data
+--   alone fits for about 5-6 years.
+--   Check the real size any time:
+--     select pg_size_pretty(pg_total_relation_size('public.readings'));
+--
+-- The plan, when you want it:
+--   1. Keep raw readings for 90 days (all the app's screens use at most 30).
+--   2. Before deleting old raw rows, roll them up into one row per hour
+--      (avg / min / max / count) in readings_hourly. That table grows only
+--      ~8,800 rows a year (well under 1 MB) and can be kept forever.
+--   3. Run it nightly with pg_cron (Database > Extensions > pg_cron in the
+--      Supabase dashboard). The job is idempotent: re-running it adds nothing twice.
+--
+-- Trade-off: after 90 days, fills and usage can no longer be recomputed at
+-- full resolution for those old days (hourly averages smooth a 20-minute
+-- fill). If you want long-term fill/usage history too, add a daily_summary
+-- table filled from daily_usage() and fill_events() before the delete.
+--
+-- To enable: remove the leading "-- " from the block below and run it once.
+
+-- create table if not exists public.readings_hourly (
+--   hour      timestamptz primary key,      -- hour start (UTC; the app shows IST)
+--   avg_pct   numeric(5,1) not null,
+--   min_pct   smallint     not null,
+--   max_pct   smallint     not null,
+--   n         int          not null,
+--   avg_rssi  smallint
+-- );
+-- alter table public.readings_hourly enable row level security;
+-- drop policy if exists anon_read_hourly on public.readings_hourly;
+-- create policy anon_read_hourly on public.readings_hourly for select to anon using (true);
+-- grant select on public.readings_hourly to anon, authenticated;
+--
+-- create or replace function public.rollup_and_prune(p_keep_days int default 90)
+-- returns table (hours_added int, rows_deleted int)
+-- language plpgsql
+-- security invoker
+-- set search_path = public
+-- as $$
+-- declare
+--   v_cutoff timestamptz := date_trunc('hour', now() - make_interval(days => p_keep_days));
+--   v_added int;
+--   v_deleted int;
+-- begin
+--   insert into public.readings_hourly (hour, avg_pct, min_pct, max_pct, n, avg_rssi)
+--   select date_trunc('hour', created_at), round(avg(percent), 1), min(percent), max(percent),
+--          count(*), round(avg(rssi))::smallint
+--   from public.readings
+--   where created_at < v_cutoff
+--   group by 1
+--   on conflict (hour) do nothing;
+--   get diagnostics v_added = row_count;
+--
+--   delete from public.readings where created_at < v_cutoff;
+--   get diagnostics v_deleted = row_count;
+--
+--   return query select v_added, v_deleted;
+-- end;
+-- $$;
+-- -- Only the database owner / cron may run it; NOT granted to anon.
+-- revoke execute on function public.rollup_and_prune(int) from public, anon, authenticated;
+--
+-- -- Nightly at 03:30 IST (22:00 UTC). Needs the pg_cron extension enabled.
+-- select cron.schedule('h2o-rollup-and-prune', '0 22 * * *', $$select * from public.rollup_and_prune(90)$$);
+--
+-- -- To stop it later:
+-- -- select cron.unschedule('h2o-rollup-and-prune');

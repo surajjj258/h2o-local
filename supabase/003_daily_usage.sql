@@ -91,3 +91,6 @@ comment on function public.daily_usage(int, int, text) is
   'H2O.local: water used per local day (running-reference method, % of tank).';
 
 grant execute on function public.daily_usage(int, int, text) to anon, authenticated;
+
+-- Make the Data API see the change right away.
+notify pgrst, 'reload schema';

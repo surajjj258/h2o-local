@@ -129,3 +129,6 @@ comment on function public.fill_events(int, int, int) is
   'H2O.local: detected tank fills (sustained rises), newest first.';
 
 grant execute on function public.fill_events(int, int, int) to anon, authenticated;
+
+-- Make the Data API see the change right away.
+notify pgrst, 'reload schema';

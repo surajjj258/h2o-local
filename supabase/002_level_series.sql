@@ -77,3 +77,6 @@ comment on function public.level_series(int, int) is
   'H2O.local: tank level history in IST-aligned buckets (avg/min/max).';
 
 grant execute on function public.level_series(int, int) to anon, authenticated;
+
+-- Make the Data API see the change right away.
+notify pgrst, 'reload schema';
