@@ -1,0 +1,13 @@
+# Local-only secrets and notes. NEVER commit Wi-Fi password, x-device-key,
+# ntfy topic or database password. Put anything like that in one of these.
+*.local.*
+.env
+.env.*
+secrets/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
