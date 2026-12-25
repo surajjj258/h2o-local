@@ -4,7 +4,7 @@ import { RANGES } from '../store.js';
 import { withGaps } from '../derive.js';
 import { time, shortDate, dayKey, keyLabel } from '../format.js';
 import { esc } from '../ui.js';
-import { reducedMotion } from '../design.js';
+import { reducedMotion } from '../env.js';
 
 const UPLOT = 'https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.esm.js';
 const TZ = CONFIG.timeZone;

@@ -6,7 +6,7 @@
 // only; they are not JWTs and must not be sent as a Bearer token.
 
 import { CONFIG } from '../config.js';
-import { DEV_HOST } from './design.js';
+import { DEV_HOST } from './env.js';
 
 const TIMEOUT_MS = 12_000;
 

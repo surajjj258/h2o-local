@@ -1,10 +1,9 @@
 // Live screen: tank, level, status, freshness, Wi-Fi, today's use, last fill.
 import { CONFIG } from '../../config.js';
-import { createGauge } from '../gauges/index.js';
+import { createOceanGauge } from '../ocean.js';
 import { liveInfo, fillProgress, usageStats } from '../derive.js';
 import { ago, time, relDay, num, litres, duration, uptime, wifi, dayKey } from '../format.js';
 import { esc, icons, wifiBars, countTo } from '../ui.js';
-import { DESIGN, KICKER, STATUS_TAG } from '../design.js';
 
 const STATUS_ICON = { filling: icons.up, low: icons.alert, full: icons.check, normal: icons.check, offline: icons.offline };
 const fmtL = (v) => `${num(Math.round(v))} L`;
@@ -14,10 +13,10 @@ export function createLiveView(root) {
     <section class="card hero">
       <div class="hero-tank"></div>
       <div class="hero-read">
-        <div class="hero-kicker">${esc(KICKER[DESIGN] || '')}</div>
+        <div class="hero-kicker">Rooftop tank</div>
         <div class="pct" aria-hidden="true"><span class="pct-num">--</span><span class="pct-unit">%</span></div>
         <div class="litres"><b class="litres-num">--</b> <span class="litres-of"><span class="of">of </span>${num(CONFIG.tank.capacityL)} L</span></div>
-        <div class="chip" data-status="none"><span class="chip-ic"></span><span class="chip-tag">${STATUS_TAG.none}</span><span class="chip-label">Loading</span></div>
+        <div class="chip" data-status="none"><span class="chip-ic"></span><span class="chip-label">Loading</span></div>
       </div>
       <div class="hero-foot">
         <div class="fill-eta" hidden></div>
@@ -44,7 +43,7 @@ export function createLiveView(root) {
       <div class="spark"></div>
     </a>`;
 
-  const tank = createGauge(root.querySelector('.hero-tank'), root);
+  const tank = createOceanGauge(root.querySelector('.hero-tank'), root);
   const q = (s) => root.querySelector(s);
   const qa = (s) => root.querySelectorAll(s);
   let last = null;
@@ -53,7 +52,6 @@ export function createLiveView(root) {
   function setStatus(key, label) {
     q('.chip').dataset.status = key;
     q('.chip-label').textContent = label;
-    q('.chip-tag').textContent = STATUS_TAG[key] || STATUS_TAG.none;
     q('.chip-ic').innerHTML = STATUS_ICON[key] || '';
   }
 

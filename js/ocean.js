@@ -1,9 +1,9 @@
-// Design B ("Deep water"): canvas water with layered sine waves, drifting light,
+// The live tank: canvas water with layered sine waves, drifting light,
 // bubbles and an inflow stream while filling, and a surface that tilts and
 // sloshes with the phone's motion (when the phone allows it). The big % number
 // is laid over the water twice: dark above the waterline, white below it, with
 // the white copy clipped to the exact wave shape every frame.
-import { reducedMotion } from '../design.js';
+import { reducedMotion } from './env.js';
 
 const LAYERS = [ // back to front; len is the wavelength as a share of the width
   { amp: 6, len: 0.95, speed: 0.55, phase: 1.3, off: -9, fill: 'w1', alpha: 0.45 },
@@ -226,25 +226,36 @@ export function createOceanGauge(container, root) {
   }
 
   // ---- tilt ----
+  const btn = container.querySelector('.tilt-btn');
+  let gotMotion = false;
   function onOrient(e) {
     if (e.gamma == null) return;
-    const angle = (screen.orientation && screen.orientation.angle) || 0;
+    gotMotion = true;
+    btn.hidden = true; // motion is arriving, so permission is not needed (or already given)
+    const angle = screen.orientation ? screen.orientation.angle : Number(window.orientation) || 0;
     const g = angle === 90 ? e.beta : angle === 270 || angle === -90 ? -e.beta : e.gamma;
-    tiltTarget = (-Math.max(-22, Math.min(22, g)) * Math.PI) / 180;
+    const deg = Math.max(-22, Math.min(22, g));
+    tiltTarget = (-deg * Math.PI) / 180;
+    container.dataset.tilt = String(Math.round(deg)); // for tests
   }
-  function enableTilt() { addEventListener('deviceorientation', onOrient); }
-  const btn = container.querySelector('.tilt-btn');
   if (typeof DeviceOrientationEvent !== 'undefined' && window.isSecureContext && !reducedMotion()) {
-    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-      // iPhone: needs a tap to ask for permission.
-      btn.hidden = false;
+    // Listen straight away: Android and desktop deliver events without asking,
+    // and on iPhone they also arrive if permission was granted earlier.
+    addEventListener('deviceorientation', onOrient);
+    if (typeof DeviceOrientationEvent.requestPermission === 'function' && matchMedia('(pointer: coarse)').matches) {
+      // iPhone/iPad: motion needs a tap on a button to ask for permission. Only
+      // offer it if no motion has arrived by itself (it does on Android, and on
+      // iPhone when permission was already given earlier).
+      setTimeout(() => { if (!gotMotion) btn.hidden = false; }, 1000);
       btn.addEventListener('click', async () => {
         try {
-          if (await DeviceOrientationEvent.requestPermission() === 'granted') { enableTilt(); btn.hidden = true; }
-        } catch { btn.hidden = true; }
+          const res = await DeviceOrientationEvent.requestPermission();
+          btn.hidden = true;
+          container.dataset.tiltPermission = res;
+        } catch {
+          btn.hidden = true;
+        }
       });
-    } else {
-      enableTilt();
     }
   }
 

@@ -9,7 +9,7 @@ import { createFillsView } from './views/fills.js';
 import { time, ago } from './format.js';
 import { esc, icons, $ } from './ui.js';
 import { setupInstall } from './install.js';
-import { DESIGN, DESIGNS, DEV_HOST } from './design.js';
+import { DEV_HOST } from './env.js';
 
 const TABS = ['live', 'history', 'usage', 'fills'];
 const views = {};
@@ -108,7 +108,7 @@ function hideSplash() {
   const s = document.getElementById('splash');
   if (!s || splashGone) return;
   splashGone = true;
-  const minMs = DESIGN === 'a' ? 1250 : 1100; // long enough to read, short enough not to annoy
+  const minMs = 1100; // long enough to see the water rise, short enough not to annoy
   setTimeout(() => {
     s.classList.add('done');
     setTimeout(() => s.remove(), 600);
@@ -165,7 +165,7 @@ function setupPullToRefresh() {
   });
 }
 
-// ---------- dev: design & scenario switcher (only on this PC / local network) ----------
+// ---------- dev: data scenario switcher (only on this PC / local network) ----------
 function setupDevSwitch() {
   if (!DEV_HOST) return;
   const api = sessionStorage.getItem('h2o-api') || '';
@@ -173,13 +173,12 @@ function setupDevSwitch() {
   const el = document.createElement('div');
   el.className = 'dev-switch';
   el.innerHTML = `
-    <div class="ds-group" role="group" aria-label="Design">${DESIGNS.map((d) =>
-      `<a href="?design=${d}${location.hash}" ${d === DESIGN ? 'aria-current="true"' : ''}>${d === 'classic' ? 'Old' : d.toUpperCase()}</a>`).join('')}</div>
-    <select aria-label="Data">${['normal', 'filling', 'stale', 'empty', 'down', 'real'].map((s) =>
+    <span class="ds-label">Data</span>
+    <select aria-label="Data scenario">${['normal', 'filling', 'stale', 'empty', 'down', 'nosql', 'real'].map((s) =>
       `<option value="${s}" ${s === sc ? 'selected' : ''}>${s === 'real' ? 'real data' : s}</option>`).join('')}</select>`;
   el.querySelector('select').addEventListener('change', (e) => {
     const v = e.target.value;
-    location.href = `?design=${DESIGN}&api=${v === 'real' ? 'real' : `/mock/${v}`}${location.hash}`;
+    location.href = `?api=${v === 'real' ? 'real' : `/mock/${v}`}${location.hash}`;
   });
   document.body.append(el);
   document.body.classList.add('has-dev');

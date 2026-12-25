@@ -14,7 +14,6 @@ const arg = (name, def) => { const i = process.argv.indexOf(name); return i > 0 
 const OUT = arg('--out', fileURLToPath(new URL('./.screens/', import.meta.url)));
 const ONLY = arg('--only', null);
 const REMOTE = arg('--url', null);
-const DESIGNS = arg('--designs', 'classic').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const BROWSERS = [
@@ -38,13 +37,14 @@ if (!REMOTE) {
   });
 }
 
-const SCENARIOS = REMOTE ? ['real'] : ['normal', 'filling', 'stale', 'empty', 'down', 'nosql'];
+// "filling" first: its mock pump run is only "now" for a few minutes after the server starts.
+const SCENARIOS = REMOTE ? ['real'] : ['filling', 'normal', 'stale', 'empty', 'down', 'nosql'];
 const TABS = ['live', 'history', 'usage', 'fills'];
 const browser = await puppeteer.launch({ executablePath, headless: true, args: ['--no-first-run'] });
 let failures = 0;
 
 try {
-  for (const design of DESIGNS) for (const scheme of ['light', 'dark']) {
+  for (const scheme of ['light', 'dark']) {
     for (const sc of SCENARIOS) {
       for (const tab of TABS) {
         if (ONLY && ONLY !== `${sc}:${tab}` && ONLY !== sc && ONLY !== tab) continue;
@@ -57,23 +57,70 @@ try {
         page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
         page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource.*(503|404)/.test(m.text())) errors.push(`console: ${m.text()}`); });
         page.on('requestfailed', (r) => { if (!r.url().includes('/mock/')) errors.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
-        const url = REMOTE ? `${REMOTE.replace(/\/$/, '')}/?design=${design}#${tab}` : `http://localhost:${PORT}/?design=${design}&api=/mock/${sc}#${tab}`;
+        const url = REMOTE ? `${REMOTE.replace(/\/$/, '')}/#${tab}` : `http://localhost:${PORT}/?api=/mock/${sc}#${tab}`;
         await page.goto(url, { waitUntil: 'networkidle0', timeout: 30_000 });
         await new Promise((r) => setTimeout(r, 2600)); // splash, number count-up, chart draw-in
-        const file = join(OUT, `${design}-${sc}-${tab}-${scheme}.png`);
+        const file = join(OUT, `${sc}-${tab}-${scheme}.png`);
         await page.screenshot({ path: file, fullPage: true });
         const check = await page.evaluate(() => ({
           overflow: document.documentElement.scrollWidth > window.innerWidth,
-          design: document.documentElement.dataset.design,
           splash: !!document.getElementById('splash'),
         }));
         if (check.overflow) errors.push('horizontal overflow');
-        if (check.design !== design) errors.push(`design is ${check.design}, expected ${design}`);
         if (check.splash) errors.push('splash still showing');
-        console.log(`${errors.length ? 'FAIL' : 'ok  '}  ${design.padEnd(8)} ${sc.padEnd(8)} ${tab.padEnd(8)} ${scheme}${errors.length ? '\n      ' + errors.join('\n      ') : ''}`);
+        console.log(`${errors.length ? 'FAIL' : 'ok  '}  ${sc.padEnd(8)} ${tab.padEnd(8)} ${scheme}${errors.length ? '\n      ' + errors.join('\n      ') : ''}`);
         if (errors.length) failures++;
         await ctx.close();
       }
+    }
+  }
+
+  // Tilt: the water must follow the phone's motion. Android-style browsers send
+  // motion events straight away; iPhone-style browsers need a tap on the Tilt
+  // button (DeviceOrientationEvent.requestPermission) first.
+  if (!ONLY || ONLY === 'tilt') {
+    const base = REMOTE ? `${REMOTE.replace(/\/$/, '')}/#live` : `http://localhost:${PORT}/?api=/mock/normal#live`;
+    for (const kind of ['android', 'iphone']) {
+      const ctx = await browser.createBrowserContext();
+      const page = await ctx.newPage();
+      await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+      const cdp = await page.createCDPSession();
+      if (kind === 'iphone') {
+        await page.evaluateOnNewDocument(() => {
+          window.__asked = 0;
+          DeviceOrientationEvent.requestPermission = async () => { window.__asked++; return 'granted'; };
+        });
+      } else {
+        await cdp.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: 0, beta: 70, gamma: 15 });
+      }
+      await page.goto(base, { waitUntil: 'networkidle0', timeout: 30_000 });
+      await new Promise((r) => setTimeout(r, 1500));
+      const state = () => page.evaluate(() => ({
+        tilt: document.querySelector('.hero-tank')?.dataset.tilt,
+        btn: !document.querySelector('.tilt-btn')?.hidden,
+        asked: window.__asked,
+      }));
+      let s = await state();
+      if (kind === 'android') {
+        if (s.tilt !== '15') errors.push(`water did not tilt (tilt=${s.tilt})`);
+        if (s.btn) errors.push('Tilt button shown although no permission is needed');
+      } else {
+        if (!s.btn) errors.push('Tilt button not shown on iPhone-style browser');
+        if (s.tilt != null) errors.push('tilted before permission was given');
+        await page.click('.tilt-btn');
+        await cdp.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: 0, beta: 70, gamma: -12 });
+        await new Promise((r) => setTimeout(r, 800));
+        s = await state();
+        if (s.asked !== 1) errors.push(`permission asked ${s.asked} times`);
+        if (s.btn) errors.push('Tilt button still shown after permission');
+        if (s.tilt !== '-12') errors.push(`water did not tilt after permission (tilt=${s.tilt})`);
+      }
+      await page.screenshot({ path: join(OUT, `tilt-${kind}.png`) });
+      console.log(`${errors.length ? 'FAIL' : 'ok  '}  tilt     ${kind.padEnd(8)} tilt ${s.tilt}°${errors.length ? '\n      ' + errors.join('\n      ') : ''}`);
+      if (errors.length) failures++;
+      await ctx.close();
     }
   }
 

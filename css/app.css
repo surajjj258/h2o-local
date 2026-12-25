@@ -1,74 +1,11 @@
-/* H2O.local - mobile-first styles. Light/dark follow the phone setting. */
+/* H2O.local - layout and shared behaviour, mobile-first. The look (colours,
+   fonts, glass, water) is in theme.css, loaded after this file. */
 
 :root {
-  color-scheme: light;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  --font-num: var(--font);   /* big numbers and values (designs override) */
+  /* Colours, fonts and radii live in theme.css; these are layout defaults. */
+  --font-num: var(--font);   /* big numbers and values */
   --font-chart: var(--font); /* chart axis labels */
-
-  --bg: #f3f6fa;
-  --surface: #ffffff;
-  --surface-2: #edf1f6;
-  --text: #121821;
-  --text-2: #5a6472;
-  --border: rgba(15, 23, 42, 0.08);
-  --border-strong: rgba(15, 23, 42, 0.16);
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 20px rgba(16, 24, 40, 0.05);
-
-  /* data */
-  --series-1: #257de0;
-  --series-1-strong: #1b64be;
-  --series-1-band: rgba(37, 125, 224, 0.18);
-  --series-1-tint: rgba(37, 125, 224, 0.12);
-  --grid: #e6eaef;
-  --axis: #c2c8d0;
-  --threshold: rgba(90, 100, 114, 0.38);
-
-  /* water */
-  --water-top: #63b3ff;
-  --water-bottom: #1f6fd1;
-  --water-back: #a9d4ff;
-
-  /* status (always paired with an icon and a label) */
-  --good: #0aac23;   --good-text: #0b6b1c;   --good-tint: rgba(10, 172, 35, 0.12);
-  --crit: #dc3c3d;   --crit-text: #a82526;   --crit-tint: rgba(220, 60, 61, 0.12);
-  --warn: #fbb315;   --warn-text: #7a5200;   --warn-tint: rgba(251, 179, 21, 0.18);
-  --info-text: #1757ac;
-
-  --radius: 22px;
-  --radius-sm: 16px;
   --nav-h: 64px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #0b1017;
-    --surface: #151c26;
-    --surface-2: #1e2733;
-    --text: #edf1f6;
-    --text-2: #9aa5b4;
-    --border: rgba(255, 255, 255, 0.07);
-    --border-strong: rgba(255, 255, 255, 0.16);
-    --shadow: none;
-
-    --series-1: #338ced;
-    --series-1-strong: #6aabf1;
-    --series-1-band: rgba(51, 140, 237, 0.26);
-    --series-1-tint: rgba(51, 140, 237, 0.18);
-    --grid: #232d3a;
-    --axis: #3a4656;
-    --threshold: rgba(154, 165, 180, 0.38);
-
-    --water-top: #4aa3f7;
-    --water-bottom: #1859b3;
-    --water-back: #2f6fb8;
-
-    --good-text: #53c556;  --good-tint: rgba(10, 172, 35, 0.18);
-    --crit-text: #ff8a8b;  --crit-tint: rgba(220, 60, 61, 0.2);
-    --warn-text: #fbc04a;  --warn-tint: rgba(251, 179, 21, 0.14);
-    --info-text: #84b9f3;
-  }
 }
 
 * { box-sizing: border-box; }
@@ -168,7 +105,6 @@ h2 { font-size: 17px; margin: 0; font-weight: 700; }
 .hero-tank { grid-area: tank; width: 100%; align-self: center; }
 .hero-read { grid-area: read; align-self: end; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .hero-foot { grid-area: foot; align-self: start; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.hero-kicker:empty, .chip-tag { display: none; }
 .pct { display: flex; align-items: baseline; line-height: 0.9; font-weight: 760; letter-spacing: -0.045em; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .pct-num { font-size: clamp(64px, 21vw, 96px); }
 .pct-unit { font-size: clamp(26px, 8vw, 36px); color: var(--text-2); margin-left: 2px; font-weight: 650; }
@@ -196,34 +132,6 @@ h2 { font-size: 17px; margin: 0; font-weight: 700; }
 .is-stale .pct-num, .is-stale .litres b { color: var(--text-2); }
 .no-data .pct-num, .no-data .litres b { color: var(--axis); }
 .no-data .tiles, .no-data .spark-card { display: none; }
-
-/* ---------- tank svg ---------- */
-.tank { width: 100%; height: auto; display: block; overflow: visible; }
-.tank-body { fill: var(--surface-2); }
-.tank-outline { fill: none; stroke: var(--border-strong); stroke-width: 2; }
-.tank-lid { fill: var(--border-strong); }
-.water-top { stop-color: var(--water-top); }
-.water-bottom { stop-color: var(--water-bottom); }
-.tank-water { transition: transform 1.4s cubic-bezier(0.22, 1, 0.36, 1); transform: translateY(207px); }
-.wave { will-change: transform; }
-.wave-back { fill: var(--water-back); opacity: 0.7; animation: drift 7s linear infinite reverse; }
-.wave-front { animation: drift 5s linear infinite; }
-@keyframes drift { from { transform: translateX(0); } to { transform: translateX(100px); } }
-.wave-back { animation-name: drift-back; }
-@keyframes drift-back { from { transform: translateX(0); } to { transform: translateX(80px); } }
-.tank-ticks line { stroke: var(--text); stroke-opacity: 0.18; stroke-width: 2; stroke-linecap: round; }
-.bubbles circle { fill: #fff; opacity: 0; }
-.tank-stream rect { fill: var(--water-top); transform-origin: top; transform: scaleY(0); transition: transform 0.4s; }
-.is-filling .tank-stream rect { transform: scaleY(1); animation: stream 0.6s linear infinite; }
-@keyframes stream { 50% { opacity: 0.75; } }
-.is-filling .bubbles circle { animation: bubble 2.4s ease-in infinite; }
-.is-filling .bubbles circle:nth-child(2) { animation-delay: 0.6s; }
-.is-filling .bubbles circle:nth-child(3) { animation-delay: 1.2s; }
-.is-filling .bubbles circle:nth-child(4) { animation-delay: 1.8s; }
-@keyframes bubble { 0% { opacity: 0; transform: translateY(0); } 20% { opacity: 0.55; } 100% { opacity: 0; transform: translateY(-120px); } }
-.is-stale .tank-water { filter: grayscale(0.85); opacity: 0.55; }
-.is-stale .wave { animation-play-state: paused; }
-.is-empty .tank-water { opacity: 0; }
 
 /* ---------- tiles ---------- */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -372,13 +280,13 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
 main { transition: transform 0.5s cubic-bezier(0.2, 1.25, 0.4, 1); }
 main.pulling { transition: none; }
 
-/* ---------- motion shared by all designs ---------- */
+/* ---------- motion ---------- */
 .spark.reveal svg { animation: reveal-x 1.1s cubic-bezier(0.25, 0.8, 0.25, 1) both; }
 @keyframes reveal-x { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .bars.reveal .bar { transform-box: fill-box; transform-origin: 50% 100%; animation: bar-grow 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.05) both; animation-delay: calc(var(--i, 0) * 22ms); }
 @keyframes bar-grow { from { transform: scaleY(0); } }
 
-/* ---------- splash (content and colours per design) ---------- */
+/* ---------- splash (artwork and colours in theme.css) ---------- */
 #splash {
   position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
   background: var(--bg); transition: opacity 0.5s ease, visibility 0.5s;
@@ -395,10 +303,8 @@ main.pulling { transition: none; }
   background: rgba(20, 20, 24, 0.82); border-radius: 99px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
-.ds-group { display: flex; gap: 2px; }
-.ds-group a { padding: 7px 10px; border-radius: 99px; text-decoration: none; color: rgba(255, 255, 255, 0.75); }
-.ds-group a[aria-current] { background: #fff; color: #111; }
-.dev-switch select { font: inherit; color: #fff; background: transparent; border: 0; padding: 6px 4px 6px 6px; border-left: 1px solid rgba(255, 255, 255, 0.2); }
+.ds-label { padding: 0 2px 0 10px; opacity: 0.7; }
+.dev-switch select { font: inherit; color: #fff; background: transparent; border: 0; padding: 6px 4px 6px 6px; }
 .dev-switch option { color: #111; }
 body.has-dev { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 64px); }
 

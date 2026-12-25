@@ -1,6 +1,7 @@
-/* Design B: "Deep water".
+/* H2O.local look: "Deep water".
    Rich ocean gradients, glass cards, a big animated water tank (canvas) with the
-   level number floating in it, and bold Sora numerals. Loaded after app.css. */
+   level number floating in it, and bold Sora numerals with Figtree text.
+   Light and dark follow the phone. Loaded after app.css. */
 
 :root {
   color-scheme: light;
@@ -153,7 +154,8 @@ h2 { font-family: var(--font-num); font-weight: 700; letter-spacing: -0.02em; }
 .pct-num { font-size: clamp(104px, 36vw, 160px); }
 .pct-unit { font-size: clamp(34px, 11vw, 50px); font-weight: 700; color: inherit; opacity: 0.75; margin-left: 0.06em; }
 .pct-wet { color: #fff; clip-path: inset(100% 0 0 0); }
-.is-stale .pct-num, .no-data .pct-num { color: inherit; opacity: 0.55; }
+.is-stale .pct-num { color: inherit; opacity: 0.55; }
+.no-data .pct-num { color: inherit; opacity: 0.25; }
 .chip {
   grid-area: tank; align-self: end; justify-self: center; z-index: 2; margin: 0 0 18px;
   padding: 8px 14px 8px 10px; font-size: 14.5px; font-weight: 700;

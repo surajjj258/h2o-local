@@ -168,14 +168,14 @@ const lanIps = Object.values(os.networkInterfaces()).flat()
 http.createServer(handle).listen(PORT, () => {
   console.log(`H2O.local dev server: http://localhost:${PORT}/?api=/mock/normal`);
   console.log('  scenarios: normal, filling, stale, empty, down, nosql   (no ?api = real Supabase)');
-  for (const ip of lanIps) console.log(`  on your network:  http://${ip}:${PORT}/?design=a&api=/mock/normal`);
+  for (const ip of lanIps) console.log(`  on your network:  http://${ip}:${PORT}/?api=/mock/normal`);
 });
 
 if (process.env.HTTPS !== '0') {
   try {
     const creds = await devCert(['127.0.0.1', ...lanIps]);
     https.createServer(creds, handle).listen(HTTPS_PORT, () => {
-      for (const ip of lanIps) console.log(`  https (tilt):     https://${ip}:${HTTPS_PORT}/?design=b&api=/mock/filling  (accept the certificate warning)`);
+      for (const ip of lanIps) console.log(`  https (tilt):     https://${ip}:${HTTPS_PORT}/?api=/mock/filling  (accept the certificate warning)`);
     });
   } catch (e) {
     console.log(`  (https not started: ${e.message})`);
