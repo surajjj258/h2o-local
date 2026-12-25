@@ -1,23 +1,29 @@
 // Live screen: tank, level, status, freshness, Wi-Fi, today's use, last fill.
 import { CONFIG } from '../../config.js';
-import { createTank } from '../tank.js';
+import { createGauge } from '../gauges/index.js';
 import { liveInfo, fillProgress, usageStats } from '../derive.js';
 import { ago, time, relDay, num, litres, duration, uptime, wifi, dayKey } from '../format.js';
-import { esc, icons, wifiBars } from '../ui.js';
+import { esc, icons, wifiBars, countTo } from '../ui.js';
+import { DESIGN, KICKER, STATUS_TAG } from '../design.js';
 
 const STATUS_ICON = { filling: icons.up, low: icons.alert, full: icons.check, normal: icons.check, offline: icons.offline };
+const fmtL = (v) => `${num(Math.round(v))} L`;
 
 export function createLiveView(root) {
   root.innerHTML = `
-    <section class="card hero" aria-live="polite">
+    <section class="card hero">
       <div class="hero-tank"></div>
       <div class="hero-read">
-        <div class="pct"><span class="pct-num">--</span><span class="pct-unit">%</span></div>
-        <div class="litres"><b class="litres-num">--</b> of ${num(CONFIG.tank.capacityL)} L</div>
-        <div class="chip" data-status="none"><span class="chip-ic"></span><span class="chip-label">Loading</span></div>
+        <div class="hero-kicker">${esc(KICKER[DESIGN] || '')}</div>
+        <div class="pct" aria-hidden="true"><span class="pct-num">--</span><span class="pct-unit">%</span></div>
+        <div class="litres"><b class="litres-num">--</b> <span class="litres-of"><span class="of">of </span>${num(CONFIG.tank.capacityL)} L</span></div>
+        <div class="chip" data-status="none"><span class="chip-ic"></span><span class="chip-tag">${STATUS_TAG.none}</span><span class="chip-label">Loading</span></div>
+      </div>
+      <div class="hero-foot">
         <div class="fill-eta" hidden></div>
         <div class="updated"><span class="updated-ic">${icons.clock}</span><span class="updated-text">Waiting for data</span></div>
       </div>
+      <span class="sr-only sr-level" aria-live="polite"></span>
     </section>
     <section class="notice stale-notice" role="status" hidden>
       <span class="notice-ic">${icons.offline}</span>
@@ -38,9 +44,18 @@ export function createLiveView(root) {
       <div class="spark"></div>
     </a>`;
 
-  const tank = createTank(root.querySelector('.hero-tank'));
+  const tank = createGauge(root.querySelector('.hero-tank'), root);
   const q = (s) => root.querySelector(s);
+  const qa = (s) => root.querySelectorAll(s);
   let last = null;
+  let sparkShown = false;
+
+  function setStatus(key, label) {
+    q('.chip').dataset.status = key;
+    q('.chip-label').textContent = label;
+    q('.chip-tag').textContent = STATUS_TAG[key] || STATUS_TAG.none;
+    q('.chip-ic').innerHTML = STATUS_ICON[key] || '';
+  }
 
   function render(state) {
     const liveRow = state.data.live?.data?.[0];
@@ -52,22 +67,22 @@ export function createLiveView(root) {
     root.classList.toggle('no-data', !haveLive || info.empty);
     if (!haveLive || info.empty) {
       tank.set({ pct: null });
+      qa('.pct-num').forEach((el) => countTo(el, null));
       q('.updated-text').textContent = haveLive ? 'Waiting for the first reading' : (state.errors.live ? 'Retrying automatically' : 'Loading…');
-      q('.chip').dataset.status = 'none';
-      q('.chip-label').textContent = haveLive ? 'No data' : (state.errors.live ? 'Unavailable' : 'Loading');
-      q('.chip-ic').innerHTML = '';
+      setStatus('none', haveLive ? 'No data' : (state.errors.live ? 'Unavailable' : 'Loading'));
+      q('.sr-level').textContent = '';
       q('.stale-notice').hidden = true;
       q('.fill-eta').hidden = true;
       return;
     }
 
-    tank.set({ pct: info.pct, filling: info.filling, stale: info.stale });
+    tank.set({ pct: info.pct, filling: info.filling, stale: info.stale, status: info.status.key });
     root.classList.toggle('is-stale', info.stale);
-    q('.pct-num').textContent = info.pct;
-    q('.litres-num').textContent = num(info.litres) + ' L';
-    q('.chip').dataset.status = info.status.key;
-    q('.chip-label').textContent = info.status.label;
-    q('.chip-ic').innerHTML = STATUS_ICON[info.status.key];
+    qa('.pct-num').forEach((el) => countTo(el, info.pct));
+    countTo(q('.litres-num'), info.litres, fmtL);
+    setStatus(info.status.key, info.status.label);
+    const said = `Tank ${info.pct} percent, ${num(info.litres)} litres. ${info.status.label}.`;
+    if (q('.sr-level').textContent !== said) q('.sr-level').textContent = said;
     tick();
 
     // Stale banner
@@ -95,7 +110,7 @@ export function createLiveView(root) {
     const usage = state.data.usage?.data;
     if (usage) {
       const u = usageStats(usage);
-      q('.used-val').textContent = u.today == null ? '--' : `${num(u.today)} L`;
+      countTo(q('.used-val'), u.today, fmtL);
       q('.used-sub').textContent = u.avg != null ? `avg ${num(u.avg)} L/day` : 'since midnight';
     }
 
@@ -142,6 +157,12 @@ export function createLiveView(root) {
     const line = segs.filter((s) => s.length).map((s) => `M${s.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L')}`).join('');
     const area = segs.filter((s) => s.length > 1).map((s) => `M${s[0][0].toFixed(1)},${H}L${s.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L')}L${s[s.length - 1][0].toFixed(1)},${H}Z`).join('');
     const lowY = y(CONFIG.thresholds.lowPct).toFixed(1);
+    // Draw the line in from the left the first time it appears.
+    if (!sparkShown) {
+      sparkShown = true;
+      el.classList.add('reveal');
+      setTimeout(() => el.classList.remove('reveal'), 1600);
+    }
     el.innerHTML = `<svg height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
       <line class="spark-low" x1="0" x2="${W}" y1="${lowY}" y2="${lowY}"/>
       <path class="spark-area" d="${area}"/><path class="spark-line" d="${line}"/></svg>`;

@@ -1,7 +1,9 @@
 // Usage screen: litres used today / yesterday / this week / average, plus daily bars.
 import { usageStats } from '../derive.js';
 import { num, litres, dayKey, keyLabel } from '../format.js';
-import { esc } from '../ui.js';
+import { esc, countTo } from '../ui.js';
+
+const fmtL = (v) => `${num(Math.round(v))} L`;
 
 function niceMax(v) {
   if (v <= 0) return 100;
@@ -17,6 +19,7 @@ export function createUsageView(root) {
   let days = savedDays();
   let rows = null;
   let selected = null;
+  let grow = true; // bars grow in on first show and when switching 14 d / 30 d
 
   root.innerHTML = `
     <div class="view-head"><h1>Water use</h1></div>
@@ -53,6 +56,7 @@ export function createUsageView(root) {
     try { localStorage.setItem('h2o-usage-days', String(days)); } catch { /* ignore */ }
     root.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-selected', String(Number(x.dataset.days) === days)));
     selected = null;
+    grow = true;
     drawBars();
   });
 
@@ -67,7 +71,7 @@ export function createUsageView(root) {
     const today = dayKey(new Date());
     const shown = rows.slice(-days);
     const W = Math.max(280, barsEl.clientWidth || 320);
-    const H = 190, padL = 44, padB = 24, padT = 10;
+    const H = 190, padL = 54, padB = 24, padT = 10;
     const plotW = W - padL - 4, plotH = H - padB - padT;
     const max = niceMax(Math.max(0, ...shown.map((r) => litres(r.used_pct))));
     const slot = plotW / shown.length;
@@ -76,6 +80,8 @@ export function createUsageView(root) {
     const y = (v) => padT + plotH - (v / max) * plotH;
     const avgVals = shown.filter((r) => String(r.day).slice(0, 10) < today && r.readings >= 360);
     const avg = avgVals.length ? avgVals.reduce((s, r) => s + litres(r.used_pct), 0) / avgVals.length : null;
+    const css = getComputedStyle(barsEl).getPropertyValue('--bar-radius').trim();
+    const R = css === '' ? 4 : Number(css);
 
     let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
     for (const v of [0, max / 2, max]) {
@@ -92,8 +98,8 @@ export function createUsageView(root) {
       if (!r.readings) {
         s += `<circle class="bar-nodata" cx="${x + bw / 2}" cy="${y(0) - 3}" r="1.6"/>`;
       } else if (v > 0) {
-        const top = y(v), h = y(0) - top, rad = Math.min(4, bw / 2, h);
-        s += `<path class="bar${isToday ? ' today' : ''}${sel ? ' sel' : ''}" d="M${x},${y(0)} V${top + rad} q0,${-rad} ${rad},${-rad} H${x + bw - rad} q${rad},0 ${rad},${rad} V${y(0)} Z"/>`;
+        const top = y(v), h = y(0) - top, rad = Math.min(R, bw / 2, h);
+        s += `<path class="bar${isToday ? ' today' : ''}${sel ? ' sel' : ''}" style="--i:${i}" d="M${x},${y(0)} V${top + rad} q0,${-rad} ${rad},${-rad} H${x + bw - rad} q${rad},0 ${rad},${rad} V${y(0)} Z"/>`;
       }
       if ((shown.length - 1 - i) % labelEvery === 0) {
         s += `<text class="tick" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${isToday ? 'Today' : Number(key.slice(8))}</text>`;
@@ -106,6 +112,12 @@ export function createUsageView(root) {
     }
     s += '</svg>';
     barsEl.innerHTML = s;
+    if (grow) {
+      grow = false;
+      barsEl.classList.add('reveal');
+      clearTimeout(barsEl._t);
+      barsEl._t = setTimeout(() => barsEl.classList.remove('reveal'), 1600);
+    }
 
     const selRow = shown.find((r) => String(r.day).slice(0, 10) === selected) || shown[shown.length - 1];
     readout(selRow, String(selRow.day).slice(0, 10) === today);
@@ -138,13 +150,12 @@ export function createUsageView(root) {
     if (!hasAny) msg.textContent = 'No readings in the last 30 days yet.';
 
     const u = usageStats(rows);
-    const L = (v) => (v == null ? '--' : `${num(v)} L`);
-    q('.u-today').textContent = L(u.today);
-    q('.u-yest').textContent = L(u.yesterday);
+    countTo(q('.u-today'), u.today, fmtL);
+    countTo(q('.u-yest'), u.yesterday, fmtL);
     q('.u-yest-sub').textContent = u.yesterday != null && u.avg ? `${u.yesterday >= u.avg ? '+' : '−'}${num(Math.abs(u.yesterday - u.avg))} L vs avg` : ' ';
-    q('.u-week').textContent = L(u.week);
+    countTo(q('.u-week'), u.week, fmtL);
     q('.u-week-sub').textContent = `Mon–today, ${u.weekDays} day${u.weekDays === 1 ? '' : 's'}`;
-    q('.u-avg').textContent = L(u.avg);
+    countTo(q('.u-avg'), u.avg, fmtL);
     q('.u-avg-sub').textContent = u.avgDays ? `over ${u.avgDays} full day${u.avgDays === 1 ? '' : 's'}` : 'needs a full day';
     drawBars();
 

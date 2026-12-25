@@ -110,7 +110,20 @@ node smoke.mjs      # every screen x scenario x light/dark in headless Edge/Chro
 node smoke.mjs --url https://surajjj258.github.io/h2o-local/   # same against the live site
 ```
 
-To try it on a phone before deploying, open `http://<laptop-ip>:8000` on the same Wi-Fi. Everything works except installing and offline mode, which need HTTPS (they work on the GitHub Pages URL).
+To try it on a phone before deploying, open `http://<laptop-ip>:8080` on the same Wi-Fi (the dev server prints the address). Everything works except installing and offline mode, which need real HTTPS (they work on the GitHub Pages URL). The dev server also serves `https://<laptop-ip>:8443` with a self-signed certificate; accept the warning once to get the phone's tilt sensor.
+
+### Designs
+
+There are three visual designs plus the original look. Pick one with `?design=`; the choice is remembered on that phone or browser:
+
+| URL | Design |
+|---|---|
+| `?design=a` | Homelab console: monospace numbers, teal, `[ OK ]` tags, segmented level bar |
+| `?design=b` | Deep water: ocean gradients, glass cards, live water that tilts with the phone |
+| `?design=c` | Precision instrument: a dial with fine ticks, graphite and one orange accent |
+| `?design=classic` | the original look (default) |
+
+Each design has its own fonts, colours (light and dark), app icon (`icons/a|b|c/`), manifest (`manifest-a|b|c.webmanifest`) and splash screen. The data and logic are shared. On the dev server (this PC or the local network only), a small switcher at the bottom changes the design and the mock scenario, and `compare.html` shows the three side by side. `node tools/make-icons.mjs` regenerates the icons; `node smoke.mjs --designs classic,a,b,c` tests every design.
 
 ## Deploy
 

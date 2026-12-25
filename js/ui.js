@@ -28,6 +28,40 @@ export const icons = {
   share: S('<path d="M12 3v13"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>'),
 };
 
+/**
+ * Animate a number shown in `el` from its previous value (or 0 the first time)
+ * to `to`. `fmt` turns the in-between value into text. null shows "--".
+ */
+const tweens = new WeakMap();
+export function countTo(el, to, fmt = (v) => String(Math.round(v)), ms = 900) {
+  if (!el) return;
+  if (to == null || !Number.isFinite(to)) {
+    tweens.delete(el);
+    delete el.dataset.v;
+    el.textContent = '--';
+    return;
+  }
+  const from = el.dataset.v != null ? Number(el.dataset.v) : 0;
+  el.dataset.v = String(to);
+  if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    tweens.delete(el);
+    el.textContent = fmt(to);
+    return;
+  }
+  const token = {};
+  tweens.set(el, token);
+  const t0 = performance.now();
+  const step = (now) => {
+    if (tweens.get(el) !== token) return;
+    const t = Math.min(1, (now - t0) / ms);
+    const e = 1 - Math.pow(1 - t, 3);
+    el.textContent = fmt(from + (to - from) * e);
+    if (t < 1) requestAnimationFrame(step);
+  };
+  el.textContent = fmt(from);
+  requestAnimationFrame(step);
+}
+
 /** Wi-Fi bars icon, 0..4 bars filled. */
 export function wifiBars(bars) {
   const h = [6, 10, 14, 18];

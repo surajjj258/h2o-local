@@ -6,14 +6,14 @@
   <title>H2O.local</title>
   <meta name="description" content="Live level, history, water use and pump runs for the family water tank.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f3f6fa" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
+  <meta id="theme-light" name="theme-color" content="#f3f6fa" media="(prefers-color-scheme: light)">
+  <meta id="theme-dark" name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
 
   <!-- PWA -->
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link id="manifest" rel="manifest" href="manifest.webmanifest">
+  <link id="icon-svg" rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link id="icon-png" rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link id="apple-icon" rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="H2O.local">
@@ -23,9 +23,75 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.min.css">
   <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Pick the visual design before the first paint: ?design=a|b|c (remembered
+    // on this phone), ?design=classic to go back. Loads that design's styles,
+    // fonts, icons, manifest and theme colours.
+    (function () {
+      var ok = { classic: 1, a: 1, b: 1, c: 1 }, d = null;
+      var q = new URLSearchParams(location.search).get('design');
+      try { if (q && ok[q]) localStorage.setItem('h2o-design', q); d = localStorage.getItem('h2o-design'); } catch (e) { d = q; }
+      if (!ok[d]) d = 'classic';
+      document.documentElement.setAttribute('data-design', d);
+      if (d === 'classic') return;
+      var theme = { a: ['#e8eeec', '#05090b'], b: ['#cfeaf8', '#03111f'], c: ['#efede8', '#0f0f0f'] }[d];
+      var set = function (id, attr, v) { document.getElementById(id).setAttribute(attr, v); };
+      set('theme-light', 'content', theme[0]);
+      set('theme-dark', 'content', theme[1]);
+      set('manifest', 'href', 'manifest-' + d + '.webmanifest');
+      set('icon-svg', 'href', 'icons/' + d + '/icon.svg');
+      set('icon-png', 'href', 'icons/' + d + '/icon-192.png');
+      set('apple-icon', 'href', 'icons/' + d + '/apple-touch-icon.png');
+      var cdn = 'https://cdn.jsdelivr.net/npm/@fontsource';
+      var fonts = {
+        a: ['-variable/jetbrains-mono@5.3.1/wght.css', '-variable/space-grotesk@5.3.1/wght.css'],
+        b: ['-variable/sora@5.3.1/wght.css', '-variable/figtree@5.3.1/wght.css'],
+        c: ['-variable/manrope@5.3.2/wght.css', '/dm-mono@5.3.1/latin-400.css', '/dm-mono@5.3.1/latin-500.css']
+      }[d];
+      var html = '';
+      for (var i = 0; i < fonts.length; i++) html += '<link rel="stylesheet" crossorigin href="' + cdn + fonts[i] + '">';
+      // Written synchronously so the design's styles apply before anything is drawn.
+      document.write(html + '<link rel="stylesheet" href="css/design-' + d + '.css">');
+    })();
+  </script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
+  <div id="splash" aria-hidden="true"></div>
+  <script>
+    // Per-design splash screen, shown until the first data arrives (app.js hides it).
+    (function () {
+      var d = document.documentElement.getAttribute('data-design');
+      var s = document.getElementById('splash');
+      if (d === 'a') {
+        s.innerHTML = '<div class="sp-a"><div class="sp-head"><img src="icons/a/icon.svg" alt="" width="52" height="52">' +
+          '<div><b>h2o.local</b><span>tank console</span></div></div><div class="sp-log">' +
+          '<p style="--k:0"><b>[  OK  ]</b> h2o.local console</p>' +
+          '<p style="--k:1"><b>[  OK  ]</b> tank0 · 1000 L · 15–114 cm</p>' +
+          '<p style="--k:2"><i>[ .... ]</i> fetching readings<u></u></p></div></div>';
+      } else if (d === 'b') {
+        s.innerHTML = '<div class="sp-b"><svg class="sp-drop" viewBox="0 0 120 150" aria-hidden="true"><defs>' +
+          '<clipPath id="sp-clip"><path d="M60 8c24 29 46 55 46 82a46 46 0 0 1-92 0c0-27 22-53 46-82Z"/></clipPath>' +
+          '<linearGradient id="sp-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8be3ff"/><stop offset="1" stop-color="#1679c4"/></linearGradient></defs>' +
+          '<path d="M60 8c24 29 46 55 46 82a46 46 0 0 1-92 0c0-27 22-53 46-82Z" fill="rgba(255,255,255,.1)" stroke="rgba(255,255,255,.55)" stroke-width="3"/>' +
+          '<g clip-path="url(#sp-clip)"><g class="sp-rise"><path class="sp-wave sp-wave-2" d="M-120 70q15-8 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0V160H-120Z" fill="#5cd0ff" opacity=".55"/>' +
+          '<path class="sp-wave" d="M-120 74q15 8 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0V160H-120Z" fill="url(#sp-water)"/></g></g></svg>' +
+          '<div class="sp-word">H2O<span>.local</span></div></div>';
+      } else if (d === 'c') {
+        var t = '', a, r1, r2, i;
+        for (i = 0; i <= 50; i++) {
+          a = (135 + i * 5.4) * Math.PI / 180; r1 = i % 5 ? 82 : 77; r2 = 88;
+          t += '<line style="--k:' + i + '" x1="' + (100 + r1 * Math.cos(a)).toFixed(1) + '" y1="' + (100 + r1 * Math.sin(a)).toFixed(1) +
+            '" x2="' + (100 + r2 * Math.cos(a)).toFixed(1) + '" y2="' + (100 + r2 * Math.sin(a)).toFixed(1) + '"/>';
+        }
+        s.innerHTML = '<div class="sp-c"><svg class="sp-dial" viewBox="0 0 200 200" aria-hidden="true"><g class="sp-ticks">' + t + '</g>' +
+          '<circle class="sp-arc" cx="100" cy="100" r="68" pathLength="100"/><circle class="sp-arc sp-arc-v" cx="100" cy="100" r="68" pathLength="100"/></svg>' +
+          '<div class="sp-word">H2O<span>.local</span></div></div>';
+      } else {
+        s.remove();
+      }
+    })();
+  </script>
   <header class="top">
     <a class="brand" href="#live" aria-label="H2O.local home">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3.5c5 6 9 10.9 9 15.6a9 9 0 0 1-18 0C7 14.4 11 9.5 16 3.5Z"/><path class="brand-wave" d="M9.5 20.5c2.2-1.6 4.3-1.6 6.5 0s4.3 1.6 6.5 0"/></svg>
@@ -41,7 +107,8 @@
   </header>
 
   <div id="ptr" class="ptr" aria-hidden="true">
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+    <svg class="ptr-ring" viewBox="0 0 40 40"><circle class="ptr-track" cx="20" cy="20" r="15"/><circle class="ptr-prog" cx="20" cy="20" r="15" pathLength="100"/></svg>
+    <svg class="ptr-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v13"/><path d="m6 12 6 6 6-6"/></svg>
   </div>
 
   <main>

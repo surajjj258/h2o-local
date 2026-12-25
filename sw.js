@@ -6,21 +6,24 @@
 //    x-h2o-cached-at header so the app can say "offline, showing saved data".
 // Bump VERSION when the shell file list changes.
 
-const VERSION = 'h2o-v1';
+const VERSION = 'h2o-v2';
 const SHELL_CACHE = `${VERSION}-shell`;
 const DATA_CACHE = 'h2o-data';
 const UPLOT = 'https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/';
+const FONTS = 'https://cdn.jsdelivr.net/npm/@fontsource'; // design fonts: cached when first used
 
 const SHELL = [
   './',
   'index.html',
   'config.js',
-  'manifest.webmanifest',
-  'css/app.css',
+  'manifest.webmanifest', 'manifest-a.webmanifest', 'manifest-b.webmanifest', 'manifest-c.webmanifest',
+  'css/app.css', 'css/design-a.css', 'css/design-b.css', 'css/design-c.css',
   'js/app.js', 'js/api.js', 'js/store.js', 'js/derive.js', 'js/format.js',
-  'js/ui.js', 'js/tank.js', 'js/install.js',
+  'js/ui.js', 'js/tank.js', 'js/install.js', 'js/design.js',
+  'js/gauges/index.js', 'js/gauges/console.js', 'js/gauges/ocean.js', 'js/gauges/dial.js',
   'js/views/live.js', 'js/views/history.js', 'js/views/usage.js', 'js/views/fills.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+  ...['a', 'b', 'c'].flatMap((d) => [`icons/${d}/icon.svg`, `icons/${d}/icon-192.png`, `icons/${d}/apple-touch-icon.png`]),
   `${UPLOT}uPlot.esm.js`,
   `${UPLOT}uPlot.min.css`,
 ];
@@ -49,7 +52,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.pathname.includes('/rest/v1/')) {
     event.respondWith(networkFirstData(req));
-  } else if (url.origin === self.location.origin || req.url.startsWith(UPLOT)) {
+  } else if (url.origin === self.location.origin || req.url.startsWith(UPLOT) || req.url.startsWith(FONTS)) {
     event.respondWith(staleWhileRevalidate(event, req));
   }
 });

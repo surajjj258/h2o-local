@@ -14,6 +14,7 @@ const arg = (name, def) => { const i = process.argv.indexOf(name); return i > 0 
 const OUT = arg('--out', fileURLToPath(new URL('./.screens/', import.meta.url)));
 const ONLY = arg('--only', null);
 const REMOTE = arg('--url', null);
+const DESIGNS = arg('--designs', 'classic').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const BROWSERS = [
@@ -29,7 +30,7 @@ const PORT = 8091;
 let server = null;
 if (!REMOTE) {
   server = spawn(process.execPath, [fileURLToPath(new URL('./devserver.mjs', import.meta.url))], {
-    env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, PORT: String(PORT), HTTPS: '0' }, stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((ok, fail) => {
     server.stdout.on('data', (d) => { if (String(d).includes('dev server')) ok(); });
@@ -43,10 +44,10 @@ const browser = await puppeteer.launch({ executablePath, headless: true, args: [
 let failures = 0;
 
 try {
-  for (const scheme of ['light', 'dark']) {
+  for (const design of DESIGNS) for (const scheme of ['light', 'dark']) {
     for (const sc of SCENARIOS) {
       for (const tab of TABS) {
-        if (ONLY && ONLY !== `${sc}:${tab}` && ONLY !== sc) continue;
+        if (ONLY && ONLY !== `${sc}:${tab}` && ONLY !== sc && ONLY !== tab) continue;
         if (scheme === 'dark' && !['normal', 'filling', 'stale'].includes(sc)) continue;
         const ctx = await browser.createBrowserContext();
         const page = await ctx.newPage();
@@ -56,14 +57,20 @@ try {
         page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
         page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource.*(503|404)/.test(m.text())) errors.push(`console: ${m.text()}`); });
         page.on('requestfailed', (r) => { if (!r.url().includes('/mock/')) errors.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
-        const url = REMOTE ? `${REMOTE.replace(/\/$/, '')}/#${tab}` : `http://localhost:${PORT}/?api=/mock/${sc}#${tab}`;
+        const url = REMOTE ? `${REMOTE.replace(/\/$/, '')}/?design=${design}#${tab}` : `http://localhost:${PORT}/?design=${design}&api=/mock/${sc}#${tab}`;
         await page.goto(url, { waitUntil: 'networkidle0', timeout: 30_000 });
-        await new Promise((r) => setTimeout(r, 1800)); // tank animation, chart draw
-        const file = join(OUT, `${sc}-${tab}-${scheme}.png`);
+        await new Promise((r) => setTimeout(r, 2600)); // splash, number count-up, chart draw-in
+        const file = join(OUT, `${design}-${sc}-${tab}-${scheme}.png`);
         await page.screenshot({ path: file, fullPage: true });
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-        if (overflow) errors.push('horizontal overflow');
-        console.log(`${errors.length ? 'FAIL' : 'ok  '}  ${sc.padEnd(8)} ${tab.padEnd(8)} ${scheme}${errors.length ? '\n      ' + errors.join('\n      ') : ''}`);
+        const check = await page.evaluate(() => ({
+          overflow: document.documentElement.scrollWidth > window.innerWidth,
+          design: document.documentElement.dataset.design,
+          splash: !!document.getElementById('splash'),
+        }));
+        if (check.overflow) errors.push('horizontal overflow');
+        if (check.design !== design) errors.push(`design is ${check.design}, expected ${design}`);
+        if (check.splash) errors.push('splash still showing');
+        console.log(`${errors.length ? 'FAIL' : 'ok  '}  ${design.padEnd(8)} ${sc.padEnd(8)} ${tab.padEnd(8)} ${scheme}${errors.length ? '\n      ' + errors.join('\n      ') : ''}`);
         if (errors.length) failures++;
         await ctx.close();
       }

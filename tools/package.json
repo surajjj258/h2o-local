@@ -13,5 +13,8 @@
     "@electric-sql/pglite": "0.2.17",
     "pg": "8.13.1",
     "puppeteer-core": "23.11.1"
+  },
+  "devDependencies": {
+    "selfsigned": "^5.5.0"
   }
 }

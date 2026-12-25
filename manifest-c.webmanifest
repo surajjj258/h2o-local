@@ -1,0 +1,74 @@
+{
+  "id": "./",
+  "name": "H2O.local",
+  "short_name": "H2O.local",
+  "description": "Live level, history, water use and pump runs for the family water tank.",
+  "start_url": "./?design=c",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#efede8",
+  "theme_color": "#161616",
+  "categories": [
+    "utilities",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "icons/c/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/c/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/c/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/c/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "History",
+      "url": "./?design=c#history",
+      "icons": [
+        {
+          "src": "icons/c/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Water use",
+      "url": "./?design=c#usage",
+      "icons": [
+        {
+          "src": "icons/c/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Fills",
+      "url": "./?design=c#fills",
+      "icons": [
+        {
+          "src": "icons/c/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 // Fills screen: detected pump runs with duration, litres added and rate.
 import { fillStats } from '../derive.js';
 import { num, litres, time, relDay, duration, dayKey } from '../format.js';
-import { esc, icons } from '../ui.js';
+import { esc, icons, countTo } from '../ui.js';
 
 export function createFillsView(root) {
   root.innerHTML = `
@@ -27,7 +27,7 @@ export function createFillsView(root) {
     }
     const fills = ds.data;
     const st = fillStats(fills);
-    q('.f-count').textContent = st.weekCount;
+    countTo(q('.f-count'), st.weekCount);
     q('.f-time').textContent = st.weekPumpS ? duration(st.weekPumpS) : '0 min';
     q('.f-added').textContent = st.weekAddedL ? `${num(st.weekAddedL)} L pumped` : ' ';
     q('.f-rate').textContent = st.avgRate ? `avg ${Math.round(st.avgRate)} L/min` : '';

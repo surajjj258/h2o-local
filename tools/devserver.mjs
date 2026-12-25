@@ -16,7 +16,9 @@
 // Without ?api the app talks to the real Supabase project from config.js.
 
 import http from 'node:http';
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import https from 'node:https';
+import os from 'node:os';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
@@ -30,8 +32,9 @@ const MIME = {
   '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-  '.sql': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+  '.sql': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.woff2': 'font/woff2',
 };
+const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
 
 const SCHEMA = `
   do $$ begin
@@ -125,7 +128,7 @@ async function mockRpc(req, res, scenario, fn, params) {
   }
 }
 
-http.createServer(async (req, res) => {
+async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const m = url.pathname.match(/^\/mock\/([a-z]+)\/rest\/v1\/rpc\/([a-z_]+)$/);
   if (m) return mockRpc(req, res, m[1], m[2], url.searchParams);
@@ -139,7 +142,42 @@ http.createServer(async (req, res) => {
   if (!existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); return res.end('not found'); }
   res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
   res.end(readFileSync(file));
-}).listen(PORT, () => {
+}
+
+/** Self-signed certificate for https on the local network (phone tilt sensors need https). */
+async function devCert(ips) {
+  const dir = fileURLToPath(new URL('./.cert/', import.meta.url));
+  const keyFile = join(dir, 'key.pem'), certFile = join(dir, 'cert.pem'), ipFile = join(dir, 'ips.txt');
+  const want = ips.join(',');
+  if (existsSync(certFile) && existsSync(ipFile) && readFileSync(ipFile, 'utf8') === want) {
+    return { key: readFileSync(keyFile), cert: readFileSync(certFile) };
+  }
+  const { generate } = await import('selfsigned');
+  const pems = await generate([{ name: 'commonName', value: 'h2o.local dev' }], {
+    days: 365, keySize: 2048,
+    extensions: [{ name: 'subjectAltName', altNames: [{ type: 2, value: 'localhost' }, ...ips.map((ip) => ({ type: 7, ip }))] }],
+  });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(keyFile, pems.private); writeFileSync(certFile, pems.cert); writeFileSync(ipFile, want);
+  return { key: pems.private, cert: pems.cert };
+}
+
+const lanIps = Object.values(os.networkInterfaces()).flat()
+  .filter((n) => n && n.family === 'IPv4' && !n.internal && !n.address.startsWith('169.254')).map((n) => n.address);
+
+http.createServer(handle).listen(PORT, () => {
   console.log(`H2O.local dev server: http://localhost:${PORT}/?api=/mock/normal`);
   console.log('  scenarios: normal, filling, stale, empty, down, nosql   (no ?api = real Supabase)');
+  for (const ip of lanIps) console.log(`  on your network:  http://${ip}:${PORT}/?design=a&api=/mock/normal`);
 });
+
+if (process.env.HTTPS !== '0') {
+  try {
+    const creds = await devCert(['127.0.0.1', ...lanIps]);
+    https.createServer(creds, handle).listen(HTTPS_PORT, () => {
+      for (const ip of lanIps) console.log(`  https (tilt):     https://${ip}:${HTTPS_PORT}/?design=b&api=/mock/filling  (accept the certificate warning)`);
+    });
+  } catch (e) {
+    console.log(`  (https not started: ${e.message})`);
+  }
+}

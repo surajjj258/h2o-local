@@ -6,17 +6,20 @@
 // only; they are not JWTs and must not be sent as a Bearer token.
 
 import { CONFIG } from '../config.js';
+import { DEV_HOST } from './design.js';
 
 const TIMEOUT_MS = 12_000;
 
-// Dev only: ?api=/mock/normal points the app at tools/devserver.mjs.
-// Ignored unless the page itself is served from localhost.
+// Dev only: ?api=/mock/normal points the app at tools/devserver.mjs, ?api=real
+// switches back. Ignored unless the page is served from this PC or the local
+// network (so the published site always uses the real database).
 function baseUrl() {
   const override = new URLSearchParams(location.search).get('api');
-  if (override && ['localhost', '127.0.0.1'].includes(location.hostname)) {
-    sessionStorage.setItem('h2o-api', override);
+  if (override && DEV_HOST) {
+    if (override === 'real') sessionStorage.removeItem('h2o-api');
+    else sessionStorage.setItem('h2o-api', override);
   }
-  const saved = ['localhost', '127.0.0.1'].includes(location.hostname) && sessionStorage.getItem('h2o-api');
+  const saved = DEV_HOST && sessionStorage.getItem('h2o-api');
   return saved ? new URL(saved, location.origin).href.replace(/\/$/, '') : CONFIG.supabaseUrl;
 }
 export const API_BASE = baseUrl();

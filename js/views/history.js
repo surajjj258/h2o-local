@@ -4,6 +4,7 @@ import { RANGES } from '../store.js';
 import { withGaps } from '../derive.js';
 import { time, shortDate, dayKey, keyLabel } from '../format.js';
 import { esc } from '../ui.js';
+import { reducedMotion } from '../design.js';
 
 const UPLOT = 'https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.esm.js';
 const TZ = CONFIG.timeZone;
@@ -24,6 +25,8 @@ export function createHistoryView(root, { onRange }) {
   let lastRows = null;
   let lastState = null;
   let cols = null;
+  let animateNext = true;   // draw the line in on first show and after a range change
+  let drawToken = null;
 
   root.innerHTML = `
     <div class="view-head">
@@ -61,6 +64,7 @@ export function createHistoryView(root, { onRange }) {
     try { localStorage.setItem('h2o-range', range); } catch { /* private mode */ }
     root.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.range === range)));
     lastRows = null;
+    animateNext = true;
     if (lastState) render(lastState);
     onRange(range);
   });
@@ -94,13 +98,17 @@ export function createHistoryView(root, { onRange }) {
       line: css('--series-1'), band: css('--series-1-band'), text: css('--text-2'),
       grid: css('--grid'), axis: css('--axis'), surface: css('--surface'), threshold: css('--threshold'),
     };
-    const font = `12px ${css('--font')}`;
+    const chartFont = css('--font-chart') || css('--font');
+    const font = `12px ${chartFont}`;
+    const dash = css('--grid-dash') ? css('--grid-dash').split(/\s+/).map(Number) : undefined;
+    const lineW = Number(css('--chart-line-width')) || 2;
+    const pointFill = css('--cursor-point') || c.line;
     const thresholdPlugin = {
       hooks: {
         draw: [(u) => {
           const ctx = u.ctx;
           ctx.save();
-          ctx.font = `${11 * devicePixelRatio}px ${css('--font')}`;
+          ctx.font = `${11 * devicePixelRatio}px ${chartFont}`;
           ctx.fillStyle = c.text;
           ctx.strokeStyle = c.threshold;
           ctx.lineWidth = devicePixelRatio;
@@ -122,18 +130,18 @@ export function createHistoryView(root, { onRange }) {
       cursor: {
         y: false,
         drag: { x: false, y: false, setScale: false },
-        points: { size: 10, width: 2, fill: c.line, stroke: c.surface },
+        points: { size: 10, width: 2, fill: pointFill, stroke: c.surface },
       },
       scales: { x: { time: true }, y: { range: [0, 100] } },
       axes: [
         { stroke: c.text, font, size: 30, space: 64, grid: { show: false }, ticks: { stroke: c.axis, width: 1, size: 4 },
           values: (u, splits) => splits.map(fmtTick) },
-        { stroke: c.text, font, size: 42, splits: () => [0, 25, 50, 75, 100], grid: { stroke: c.grid, width: 1 },
+        { stroke: c.text, font, size: 42, splits: () => [0, 25, 50, 75, 100], grid: { stroke: c.grid, width: 1, dash },
           ticks: { show: false }, values: (u, s) => s.map((v) => `${v}%`) },
       ],
       series: [
         {},
-        { label: 'Level', stroke: c.line, width: 2, points: { show: false }, spanGaps: false },
+        { label: 'Level', stroke: c.line, width: lineW, points: { show: false }, spanGaps: false },
         { label: 'Low', stroke: 'transparent', points: { show: false }, spanGaps: false },
         { label: 'High', stroke: 'transparent', points: { show: false }, spanGaps: false },
       ],
@@ -145,6 +153,29 @@ export function createHistoryView(root, { onRange }) {
     chartEl.innerHTML = '';
     chart = new uPlot(opts, cols, chartEl);
     showReadout(null);
+    if (animateNext) { animateNext = false; drawIn(chart, cols); }
+  }
+
+  /** Reveal the line from left to right (scales stay fixed to the full data). */
+  function drawIn(u, full) {
+    const n = full[0].length;
+    if (reducedMotion() || n < 3) return;
+    const token = (drawToken = {});
+    const partial = (k) => full.map((col, j) => (j === 0 ? col : col.map((v, i) => (i < k ? v : null))));
+    // setData(…, false) does not repaint, and right after creation uPlot has not
+    // applied its scales yet, so pin the x range to the full data explicitly.
+    const x0 = full[0][0], x1 = full[0][n - 1];
+    const show = (d) => { u.setData(d, false); u.setScale('x', { min: x0, max: x1 }); };
+    show(partial(1));
+    const t0 = performance.now(), D = 1000;
+    const step = (now) => {
+      if (token !== drawToken || chart !== u) return;
+      const p = Math.min(1, (now - t0) / D);
+      const e = 1 - Math.pow(1 - p, 3);
+      show(p < 1 ? partial(Math.max(1, Math.round(e * n))) : full);
+      if (p < 1) requestAnimationFrame(step); else drawToken = null;
+    };
+    requestAnimationFrame(step);
   }
 
   // Touch: drag horizontally across the chart to move the cursor; vertical scroll still works.
@@ -224,6 +255,12 @@ export function createHistoryView(root, { onRange }) {
     rt = setTimeout(() => lastRows && draw(lastRows), 120);
   }).observe(chartEl);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => lastRows && draw(lastRows));
+  // Web fonts may arrive after the first draw; redraw so the axis labels use them.
+  document.fonts?.ready.then(() => {
+    if (!lastRows || !chart) return;
+    if (drawToken) animateNext = true; // restart a draw-in that was still running
+    draw(lastRows);
+  });
 
   return { render, get range() { return range; } };
 }

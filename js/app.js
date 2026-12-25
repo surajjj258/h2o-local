@@ -9,6 +9,7 @@ import { createFillsView } from './views/fills.js';
 import { time, ago } from './format.js';
 import { esc, icons, $ } from './ui.js';
 import { setupInstall } from './install.js';
+import { DESIGN, DESIGNS, DEV_HOST } from './design.js';
 
 const TABS = ['live', 'history', 'usage', 'fills'];
 const views = {};
@@ -92,6 +93,7 @@ function renderBanner() {
 
 // ---------- render loop ----------
 subscribe(() => {
+  if (state.data.live || state.errors.live) hideSplash();
   $('#refresh').classList.toggle('spinning', state.loading > 0);
   $('#refresh').setAttribute('aria-busy', String(state.loading > 0));
   renderBanner();
@@ -99,13 +101,39 @@ subscribe(() => {
 });
 setInterval(() => views.live?.tick(), 10_000);
 
+// ---------- splash ----------
+const bootAt = performance.now();
+let splashGone = false;
+function hideSplash() {
+  const s = document.getElementById('splash');
+  if (!s || splashGone) return;
+  splashGone = true;
+  const minMs = DESIGN === 'a' ? 1250 : 1100; // long enough to read, short enough not to annoy
+  setTimeout(() => {
+    s.classList.add('done');
+    setTimeout(() => s.remove(), 600);
+  }, Math.max(0, minMs - (performance.now() - bootAt)));
+}
+setTimeout(hideSplash, 3500); // never keep it up longer than this
+
 // ---------- pull to refresh ----------
+// The page follows the finger with resistance, a ring fills up to the trigger
+// point, then spins while refreshing and everything springs back.
 function setupPullToRefresh() {
   const ind = $('#ptr');
-  const MAX = 96, TRIGGER = 64;
-  let startY = null, startX = 0, dy = 0, active = false;
+  const page = $('main');
+  const MAX = 110, TRIGGER = 70;
+  let startY = null, startX = 0, dy = 0, active = false, busy = false;
+  const show = (d, dragging) => {
+    ind.classList.toggle('dragging', dragging);
+    page.classList.toggle('pulling', dragging);
+    ind.style.setProperty('--p', String(Math.min(1, d / TRIGGER)));
+    ind.style.transform = `translate(-50%, ${d}px)`;
+    ind.style.opacity = String(Math.min(1, d / (TRIGGER * 0.6)));
+    page.style.transform = d ? `translateY(${d * 0.45}px)` : '';
+  };
   addEventListener('touchstart', (e) => {
-    if (window.scrollY > 0 || e.touches.length !== 1 || e.target.closest('.chart, .bars')) { startY = null; return; }
+    if (busy || window.scrollY > 0 || e.touches.length !== 1 || e.target.closest('.chart, .bars, .dev-switch')) { startY = null; return; }
     startY = e.touches[0].clientY; startX = e.touches[0].clientX; dy = 0; active = false;
   }, { passive: true });
   addEventListener('touchmove', (e) => {
@@ -114,24 +142,47 @@ function setupPullToRefresh() {
     const ddx = Math.abs(e.touches[0].clientX - startX);
     if (!active && (ddy < 8 || ddx > ddy)) return;
     active = true;
-    dy = Math.min(MAX, ddy * 0.5);
-    ind.style.transform = `translate(-50%, ${dy}px) rotate(${dy * 4}deg)`;
-    ind.style.opacity = String(Math.min(1, dy / TRIGGER));
-    ind.classList.toggle('ready', dy >= TRIGGER);
+    // Rubber band: easy at first, harder the further you pull.
+    dy = MAX * (1 - Math.exp(-Math.max(0, ddy) / (MAX * 1.6)));
+    show(dy, true);
+    const ready = dy >= TRIGGER;
+    if (ready && !ind.classList.contains('ready')) navigator.vibrate?.(8);
+    ind.classList.toggle('ready', ready);
   }, { passive: true });
   addEventListener('touchend', async () => {
     if (startY == null || !active) { startY = null; return; }
     startY = null;
     if (dy >= TRIGGER) {
+      busy = true;
       ind.classList.add('spinning');
-      ind.style.transform = 'translate(-50%, 56px)';
-      await refresh();
+      show(TRIGGER * 0.8, false);
+      await Promise.all([refresh(), new Promise((r) => setTimeout(r, 600))]);
       ind.classList.remove('spinning');
+      busy = false;
     }
-    ind.style.transform = '';
-    ind.style.opacity = '0';
     ind.classList.remove('ready');
+    show(0, false);
   });
+}
+
+// ---------- dev: design & scenario switcher (only on this PC / local network) ----------
+function setupDevSwitch() {
+  if (!DEV_HOST) return;
+  const api = sessionStorage.getItem('h2o-api') || '';
+  const sc = (api.match(/\/mock\/(\w+)/) || [])[1] || 'real';
+  const el = document.createElement('div');
+  el.className = 'dev-switch';
+  el.innerHTML = `
+    <div class="ds-group" role="group" aria-label="Design">${DESIGNS.map((d) =>
+      `<a href="?design=${d}${location.hash}" ${d === DESIGN ? 'aria-current="true"' : ''}>${d === 'classic' ? 'Old' : d.toUpperCase()}</a>`).join('')}</div>
+    <select aria-label="Data">${['normal', 'filling', 'stale', 'empty', 'down', 'real'].map((s) =>
+      `<option value="${s}" ${s === sc ? 'selected' : ''}>${s === 'real' ? 'real data' : s}</option>`).join('')}</select>`;
+  el.querySelector('select').addEventListener('change', (e) => {
+    const v = e.target.value;
+    location.href = `?design=${DESIGN}&api=${v === 'real' ? 'real' : `/mock/${v}`}${location.hash}`;
+  });
+  document.body.append(el);
+  document.body.classList.add('has-dev');
 }
 
 // ---------- boot ----------
@@ -140,6 +191,7 @@ $('#refresh').addEventListener('click', () => refresh());
 addEventListener('hashchange', route);
 setupPullToRefresh();
 setupInstall();
+setupDevSwitch();
 route();
 startTimer();
 
